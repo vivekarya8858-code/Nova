@@ -1,0 +1,1161 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Voice Command Control (Android) — Blueprint + Live Demo</title>
+  <meta name="description" content="Android ke liye voice command operating system/assistant banane ka complete blueprint + browser demo (Speech API)"/>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root{
+      --bg0:#070A12;
+      --bg1:#0B1023;
+      --card:rgba(255,255,255,.06);
+      --stroke:rgba(255,255,255,.10);
+      --text:rgba(255,255,255,.92);
+      --muted:rgba(255,255,255,.68);
+      --shadow: 0 18px 60px rgba(0,0,0,.45);
+    }
+    html,body{height:100%; background: radial-gradient(1200px 700px at 12% 8%, rgba(99,102,241,.20), transparent 55%),
+                               radial-gradient(1000px 700px at 85% 20%, rgba(34,197,94,.14), transparent 55%),
+                               radial-gradient(900px 650px at 50% 95%, rgba(236,72,153,.12), transparent 55%),
+                               linear-gradient(180deg, var(--bg0), var(--bg1)); color:var(--text);}
+    *{scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.18) transparent;}
+    *::-webkit-scrollbar{height:10px;width:10px}
+    *::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:999px}
+    .glass{
+      background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.04));
+      border:1px solid var(--stroke);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(10px);
+    }
+    .glow{
+      position:relative;
+    }
+    .glow:before{
+      content:"";
+      position:absolute; inset:-1px;
+      border-radius:inherit;
+      background: radial-gradient(400px 200px at 20% 0%, rgba(99,102,241,.35), transparent 60%),
+                  radial-gradient(500px 280px at 90% 10%, rgba(34,197,94,.28), transparent 60%),
+                  radial-gradient(480px 260px at 50% 110%, rgba(236,72,153,.22), transparent 60%);
+      filter: blur(18px);
+      opacity:.55;
+      z-index:-1;
+    }
+    .chip{
+      border:1px solid rgba(255,255,255,.14);
+      background: rgba(255,255,255,.06);
+    }
+    .btn{
+      border:1px solid rgba(255,255,255,.14);
+      background: linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.06));
+      transition: transform .12s ease, background .2s ease, border-color .2s ease, box-shadow .2s ease;
+      box-shadow: 0 10px 30px rgba(0,0,0,.35);
+    }
+    .btn:hover{transform: translateY(-1px); border-color: rgba(255,255,255,.22); box-shadow: 0 14px 42px rgba(0,0,0,.42);}
+    .btn:active{transform: translateY(0px) scale(.99);}
+    .btnPrimary{
+      background: linear-gradient(135deg, rgba(99,102,241,.95), rgba(236,72,153,.85));
+      border:1px solid rgba(255,255,255,.18);
+      box-shadow: 0 14px 46px rgba(99,102,241,.22), 0 14px 46px rgba(236,72,153,.18);
+    }
+    .btnPrimary:hover{box-shadow: 0 18px 56px rgba(99,102,241,.28), 0 18px 56px rgba(236,72,153,.22);}
+    .kbd{
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      border:1px solid rgba(255,255,255,.14);
+      background: rgba(0,0,0,.25);
+      padding:.15rem .45rem;
+      border-radius:.55rem;
+      font-size:.85em;
+      color: rgba(255,255,255,.88);
+      white-space:nowrap;
+    }
+    .mono{font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;}
+    .pulseRing{
+      width: 14px; height: 14px; border-radius:999px;
+      background: rgba(34,197,94,.95);
+      box-shadow: 0 0 0 0 rgba(34,197,94,.35);
+      animation: pulse 1.6s infinite;
+    }
+    .pulseRing.off{
+      background: rgba(148,163,184,.6);
+      box-shadow:none;
+      animation:none;
+    }
+    @keyframes pulse{
+      0%{box-shadow: 0 0 0 0 rgba(34,197,94,.35)}
+      70%{box-shadow: 0 0 0 12px rgba(34,197,94,0)}
+      100%{box-shadow: 0 0 0 0 rgba(34,197,94,0)}
+    }
+    .fadeIn{
+      animation: fadeIn .45s ease both;
+    }
+    @keyframes fadeIn{
+      from{opacity:0; transform: translateY(6px)}
+      to{opacity:1; transform: translateY(0)}
+    }
+    .gridGlow{
+      background-image:
+        linear-gradient(to right, rgba(255,255,255,.06) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255,255,255,.06) 1px, transparent 1px);
+      background-size: 44px 44px;
+      mask-image: radial-gradient(600px 380px at 50% 10%, black 30%, transparent 70%);
+      opacity:.40;
+    }
+    .skeleton{
+      background: linear-gradient(90deg, rgba(255,255,255,.06), rgba(255,255,255,.12), rgba(255,255,255,.06));
+      background-size: 200% 100%;
+      animation: shimmer 1.2s infinite;
+    }
+    @keyframes shimmer{0%{background-position: 200% 0}100%{background-position:-200% 0}}
+    .toast{
+      position: fixed; inset: auto 16px 16px 16px;
+      display:flex; justify-content:center; pointer-events:none;
+      z-index: 60;
+    }
+    .toast > div{
+      pointer-events:auto;
+      max-width: 980px;
+      width: 100%;
+    }
+    @media (min-width: 1024px){
+      .toast{inset:auto 24px 24px 24px}
+      .toast > div{width: 560px;}
+    }
+  </style>
+</head>
+<body class="antialiased">
+  <div class="fixed inset-0 pointer-events-none gridGlow"></div>
+
+  <header class="relative">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+      <nav class="flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl glass glow flex items-center justify-center">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M12 2a3 3 0 0 1 3 3v7a3 3 0 0 1-6 0V5a3 3 0 0 1 3-3Z" stroke="rgba(255,255,255,.9)" stroke-width="1.8"/>
+              <path d="M7 11v1a5 5 0 0 0 10 0v-1" stroke="rgba(255,255,255,.8)" stroke-width="1.8" stroke-linecap="round"/>
+              <path d="M12 17v4" stroke="rgba(255,255,255,.75)" stroke-width="1.8" stroke-linecap="round"/>
+              <path d="M9 21h6" stroke="rgba(255,255,255,.75)" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div>
+            <div class="text-sm text-white/80">Android Voice Control</div>
+            <div class="text-xs text-white/55 -mt-0.5">Blueprint + Demo</div>
+          </div>
+        </div>
+
+        <div class="hidden md:flex items-center gap-2">
+          <a href="#demo" class="px-3 py-2 rounded-xl text-sm text-white/80 hover:text-white hover:bg-white/5 transition">Live Demo</a>
+          <a href="#roadmap" class="px-3 py-2 rounded-xl text-sm text-white/80 hover:text-white hover:bg-white/5 transition">Android Build</a>
+          <a href="#commands" class="px-3 py-2 rounded-xl text-sm text-white/80 hover:text-white hover:bg-white/5 transition">Commands</a>
+          <a href="#security" class="px-3 py-2 rounded-xl text-sm text-white/80 hover:text-white hover:bg-white/5 transition">Security</a>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button id="btnCopyPlan" class="btn px-3 py-2 rounded-xl text-sm text-white/90">Plan Copy</button>
+          <a href="#roadmap" class="btn btnPrimary px-3 py-2 rounded-xl text-sm text-white font-medium">Start Build</a>
+        </div>
+      </nav>
+
+      <section class="pt-10 sm:pt-14 pb-8">
+        <div class="grid lg:grid-cols-2 gap-8 items-start">
+          <div class="space-y-6">
+            <div class="inline-flex items-center gap-2 chip px-3 py-1.5 rounded-full text-xs text-white/75">
+              <span class="w-2 h-2 rounded-full bg-indigo-400"></span>
+              Sirf aapki voice se phone control (apps, calls, messages, music, search)
+            </div>
+            <h1 class="text-3xl sm:text-4xl lg:text-5xl font-semibold tracking-tight leading-[1.1]">
+              Android ke liye <span class="text-transparent bg-clip-text bg-gradient-to-r from-indigo-300 via-pink-300 to-emerald-200">Voice Command</span> Operating Layer / Assistant
+            </h1>
+            <p class="text-white/72 text-base sm:text-lg leading-relaxed">
+              Jo aap chahte ho woh technically <span class="text-white/90">“voice assistant + accessibility/service layer”</span> hai — pure OS replace karna nahi,
+              but system-level control possible hai (permissions, foreground service, accessibility, intents, media, calls/SMS, app launches).
+              Neeche live demo aur production blueprint diya hai.
+            </p>
+
+            <div class="flex flex-col sm:flex-row gap-3">
+              <a href="#demo" class="btn btnPrimary px-4 py-3 rounded-2xl text-sm font-medium text-white inline-flex items-center justify-center gap-2">
+                <span>Try Live Voice Demo</span>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M5 12h12" stroke="white" stroke-width="1.8" stroke-linecap="round"/>
+                  <path d="M13 6l6 6-6 6" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </a>
+              <a href="#roadmap" class="btn px-4 py-3 rounded-2xl text-sm font-medium text-white/90 inline-flex items-center justify-center gap-2">
+                <span>Android Steps + Permissions</span>
+              </a>
+            </div>
+
+            <div class="flex flex-wrap gap-2 pt-2">
+              <span class="chip px-3 py-1.5 rounded-full text-xs text-white/75">Wake word + continuous listening</span>
+              <span class="chip px-3 py-1.5 rounded-full text-xs text-white/75">App open via intents</span>
+              <span class="chip px-3 py-1.5 rounded-full text-xs text-white/75">Music/media control</span>
+              <span class="chip px-3 py-1.5 rounded-full text-xs text-white/75">Calls/SMS (permissions)</span>
+              <span class="chip px-3 py-1.5 rounded-full text-xs text-white/75">Voice match (biometrics concept)</span>
+            </div>
+          </div>
+
+          <div class="glass glow rounded-3xl p-5 sm:p-6">
+            <div class="flex items-start justify-between gap-4">
+              <div>
+                <div class="text-sm text-white/80">What you’ll actually build</div>
+                <div class="text-xl font-semibold mt-1">Voice OS Layer = 4 core modules</div>
+              </div>
+              <div class="chip px-3 py-1.5 rounded-full text-xs text-white/75">Android 10+ friendly</div>
+            </div>
+
+            <div class="mt-5 grid gap-3">
+              <div class="p-4 rounded-2xl border border-white/10 bg-white/5">
+                <div class="flex items-center justify-between">
+                  <div class="font-medium">1) Speech-to-Text</div>
+                  <span class="text-xs text-white/60">On-device / Cloud</span>
+                </div>
+                <div class="text-sm text-white/70 mt-1">Vosk / Whisper / Android SpeechRecognizer (fallback).</div>
+              </div>
+              <div class="p-4 rounded-2xl border border-white/10 bg-white/5">
+                <div class="flex items-center justify-between">
+                  <div class="font-medium">2) NLU / Command Parser</div>
+                  <span class="text-xs text-white/60">Rules + intents</span>
+                </div>
+                <div class="text-sm text-white/70 mt-1">Hindi/English commands map to actions (call, open app, message, play song, search).</div>
+              </div>
+              <div class="p-4 rounded-2xl border border-white/10 bg-white/5">
+                <div class="flex items-center justify-between">
+                  <div class="font-medium">3) Action Executors</div>
+                  <span class="text-xs text-white/60">System APIs</span>
+                </div>
+                <div class="text-sm text-white/70 mt-1">Intents, MediaSession, Telecom, SMS, Accessibility actions, Quick Settings.</div>
+              </div>
+              <div class="p-4 rounded-2xl border border-white/10 bg-white/5">
+                <div class="flex items-center justify-between">
+                  <div class="font-medium">4) Security Layer</div>
+                  <span class="text-xs text-white/60">Voice match + lock</span>
+                </div>
+                <div class="text-sm text-white/70 mt-1">Sensitive actions require voice print + device unlock / PIN confirmation.</div>
+              </div>
+            </div>
+
+            <div class="mt-5 flex items-center gap-3 text-xs text-white/65">
+              <span class="w-2 h-2 rounded-full bg-emerald-300"></span>
+              Tip: “Sirf meri voice” ke liye you’ll need speaker verification (not just speech recognition).
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </header>
+
+  <main class="relative">
+    <section id="demo" class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
+      <div class="flex items-end justify-between gap-4 flex-wrap">
+        <div class="space-y-2">
+          <div class="text-sm text-white/70">Live demo (browser)</div>
+          <h2 class="text-2xl sm:text-3xl font-semibold">Voice Commands: Try it here</h2>
+          <p class="text-white/68 text-sm sm:text-base max-w-2xl">
+            Ye demo Web Speech API use karta hai (browser support depend). Android app me aap SpeechRecognizer/Vosk/Whisper use karoge.
+          </p>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="flex items-center gap-2 chip px-3 py-2 rounded-2xl">
+            <div id="listenDot" class="pulseRing off"></div>
+            <div class="text-xs text-white/75">
+              <div class="font-medium">Listening</div>
+              <div id="listenState" class="text-white/55 -mt-0.5">Off</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-6 grid lg:grid-cols-2 gap-5">
+        <div class="glass glow rounded-3xl p-5 sm:p-6">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <div class="text-sm text-white/70">Controls</div>
+              <div class="text-lg font-semibold mt-0.5">Start/Stop Recognition</div>
+            </div>
+            <span id="supportBadge" class="chip px-3 py-1.5 rounded-full text-xs text-white/75">Checking…</span>
+          </div>
+
+          <div class="mt-5 grid gap-3">
+            <div class="grid sm:grid-cols-2 gap-3">
+              <button id="btnStart" class="btn btnPrimary px-4 py-3 rounded-2xl text-sm font-medium text-white">Start Listening</button>
+              <button id="btnStop" class="btn px-4 py-3 rounded-2xl text-sm font-medium text-white/90">Stop</button>
+            </div>
+
+            <div class="p-4 rounded-2xl border border-white/10 bg-white/5">
+              <div class="flex items-center justify-between">
+                <div class="text-sm font-medium">Wake word (demo)</div>
+                <label class="flex items-center gap-2 text-xs text-white/70">
+                  <input id="toggleWake" type="checkbox" class="accent-indigo-400" checked />
+                  Enable
+                </label>
+              </div>
+              <div class="mt-2 flex items-center gap-2 flex-wrap">
+                <span class="text-xs text-white/65">Say:</span>
+                <span class="kbd" id="wakeWordLabel">hey nova</span>
+                <input id="wakeWordInput" class="mono w-full sm:w-auto flex-1 min-w-[180px] px-3 py-2 rounded-xl bg-black/25 border border-white/10 text-sm text-white/90 outline-none focus:border-white/25"
+                       placeholder="Change wake word (e.g., hey assistant)" />
+                <button id="btnSetWake" class="btn px-3 py-2 rounded-xl text-sm text-white/90">Set</button>
+              </div>
+              <div class="text-xs text-white/55 mt-2">Note: Real Android wake-word requires dedicated hotword engine (DSP) or continuous audio processing with Foreground Service.</div>
+            </div>
+
+            <div class="p-4 rounded-2xl border border-white/10 bg-white/5">
+              <div class="text-sm font-medium">Language</div>
+              <div class="mt-2 flex gap-2 flex-wrap">
+                <button data-lang="hi-IN" class="langBtn btn px-3 py-2 rounded-xl text-sm text-white/90">Hindi (hi-IN)</button>
+                <button data-lang="en-IN" class="langBtn btn px-3 py-2 rounded-xl text-sm text-white/90">English (en-IN)</button>
+                <button data-lang="en-US" class="langBtn btn px-3 py-2 rounded-xl text-sm text-white/90">English (en-US)</button>
+              </div>
+              <div class="text-xs text-white/55 mt-2">Android app me multi-lingual model + transliteration better rahega.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass glow rounded-3xl p-5 sm:p-6">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <div class="text-sm text-white/70">Console</div>
+              <div class="text-lg font-semibold mt-0.5">Transcript → Intent → Action</div>
+            </div>
+            <button id="btnClear" class="btn px-3 py-2 rounded-xl text-sm text-white/90">Clear</button>
+          </div>
+
+          <div class="mt-4 space-y-3">
+            <div class="p-4 rounded-2xl border border-white/10 bg-white/5">
+              <div class="text-xs text-white/60">Live transcript</div>
+              <div id="transcript" class="mt-1 text-sm sm:text-base text-white/90 min-h-[48px]">—</div>
+              <div class="mt-2 flex items-center gap-2 flex-wrap">
+                <span class="text-xs text-white/60">Try typing:</span>
+                <input id="manualInput" class="mono w-full sm:w-auto flex-1 min-w-[220px] px-3 py-2 rounded-xl bg-black/25 border border-white/10 text-sm text-white/90 outline-none focus:border-white/25"
+                       placeholder='e.g., "hey nova open whatsapp"' />
+                <button id="btnRun" class="btn btnPrimary px-3 py-2 rounded-xl text-sm font-medium text-white">Run</button>
+              </div>
+            </div>
+
+            <div class="grid sm:grid-cols-2 gap-3">
+              <div class="p-4 rounded-2xl border border-white/10 bg-white/5">
+                <div class="text-xs text-white/60">Detected intent</div>
+                <div id="intent" class="mt-1 text-sm text-white/90">—</div>
+              </div>
+              <div class="p-4 rounded-2xl border border-white/10 bg-white/5">
+                <div class="text-xs text-white/60">Safety gate</div>
+                <div id="gate" class="mt-1 text-sm text-white/90">—</div>
+              </div>
+            </div>
+
+            <div class="p-4 rounded-2xl border border-white/10 bg-white/5">
+              <div class="text-xs text-white/60">Simulated action</div>
+              <div id="action" class="mt-1 text-sm sm:text-base text-white/90">—</div>
+              <div class="text-xs text-white/55 mt-2">Browser demo sirf simulate karega. Android me ye actual intents/services call karenge.</div>
+            </div>
+
+            <div class="p-4 rounded-2xl border border-white/10 bg-white/5">
+              <div class="text-xs text-white/60 mb-2">Quick commands</div>
+              <div class="flex flex-wrap gap-2">
+                <button class="quick btn px-3 py-2 rounded-xl text-sm text-white/90" data-q='hey nova open whatsapp'>open whatsapp</button>
+                <button class="quick btn px-3 py-2 rounded-xl text-sm text-white/90" data-q='hey nova call mom'>call mom</button>
+                <button class="quick btn px-3 py-2 rounded-xl text-sm text-white/90" data-q='hey nova message Rahul I am coming'>message</button>
+                <button class="quick btn px-3 py-2 rounded-xl text-sm text-white/90" data-q='hey nova play song apna bana le'>play song</button>
+                <button class="quick btn px-3 py-2 rounded-xl text-sm text-white/90" data-q='hey nova search best budget phone'>search</button>
+                <button class="quick btn px-3 py-2 rounded-xl text-sm text-white/90" data-q='hey nova turn on wifi'>wifi on</button>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="commands" class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
+      <div class="glass glow rounded-3xl p-6 sm:p-8">
+        <div class="flex items-start justify-between gap-4 flex-wrap">
+          <div class="space-y-2">
+            <div class="text-sm text-white/70">Command design</div>
+            <h2 class="text-2xl sm:text-3xl font-semibold">Hindi/English Command Examples</h2>
+            <p class="text-white/68 text-sm sm:text-base max-w-3xl">
+              Best practice: <span class="text-white/85">wake word + verb + object</span>. Har command ko “intent” me map karo.
+            </p>
+          </div>
+          <div class="chip px-3 py-2 rounded-2xl text-xs text-white/75">
+            <div class="font-medium">Pattern</div>
+            <div class="text-white/55 -mt-0.5"><span class="kbd">hey nova</span> + <span class="kbd">open</span> + <span class="kbd">whatsapp</span></div>
+          </div>
+        </div>
+
+        <div class="mt-6 grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div class="p-4 rounded-2xl border border-white/10 bg-white/5">
+            <div class="font-medium">App Control</div>
+            <ul class="mt-2 text-sm text-white/70 space-y-2">
+              <li><span class="kbd">open instagram</span> / <span class="kbd">instagram kholo</span></li>
+              <li><span class="kbd">close youtube</span> (accessibility-based)</li>
+              <li><span class="kbd">settings kholo</span></li>
+            </ul>
+          </div>
+          <div class="p-4 rounded-2xl border border-white/10 bg-white/5">
+            <div class="font-medium">Calling</div>
+            <ul class="mt-2 text-sm text-white/70 space-y-2">
+              <li><span class="kbd">call Rahul</span></li>
+              <li><span class="kbd">Rahul ko call lagao</span></li>
+              <li><span class="kbd">redial</span></li>
+            </ul>
+          </div>
+          <div class="p-4 rounded-2xl border border-white/10 bg-white/5">
+            <div class="font-medium">Messaging</div>
+            <ul class="mt-2 text-sm text-white/70 space-y-2">
+              <li><span class="kbd">message Mom I reached</span></li>
+              <li><span class="kbd">WhatsApp Rahul ok</span> (deep link)</li>
+              <li><span class="kbd">send sms</span> (SMS permission)</li>
+            </ul>
+          </div>
+          <div class="p-4 rounded-2xl border border-white/10 bg-white/5">
+            <div class="font-medium">Music / Media</div>
+            <ul class="mt-2 text-sm text-white/70 space-y-2">
+              <li><span class="kbd">play song …</span></li>
+              <li><span class="kbd">pause</span>, <span class="kbd">next</span>, <span class="kbd">volume up</span></li>
+              <li><span class="kbd">play Spotify</span> (open + media session)</li>
+            </ul>
+          </div>
+          <div class="p-4 rounded-2xl border border-white/10 bg-white/5">
+            <div class="font-medium">Search / Web</div>
+            <ul class="mt-2 text-sm text-white/70 space-y-2">
+              <li><span class="kbd">search best earbuds</span></li>
+              <li><span class="kbd">google par …</span></li>
+              <li><span class="kbd">maps me …</span></li>
+            </ul>
+          </div>
+          <div class="p-4 rounded-2xl border border-white/10 bg-white/5">
+            <div class="font-medium">Quick Toggles</div>
+            <ul class="mt-2 text-sm text-white/70 space-y-2">
+              <li><span class="kbd">turn on wifi</span> (limited without privileged)</li>
+              <li><span class="kbd">bluetooth on</span></li>
+              <li><span class="kbd">torch on</span> (Camera permission)</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="mt-6 p-4 rounded-2xl border border-white/10 bg-white/5">
+          <div class="text-sm font-medium">Reality check (important)</div>
+          <div class="mt-1 text-sm text-white/70 leading-relaxed">
+            Android me “sab kuch” control karna <span class="text-white/85">permissions + OS restrictions</span> pe depend karta hai.
+            Kuch toggles (Wi‑Fi, some system settings) latest Android me normal apps ke liye restricted hote hain.
+            Alternative: <span class="text-white/85">Accessibility actions</span>, <span class="text-white/85">MediaSession</span>, <span class="text-white/85">Intents</span>, aur kuch features ke liye <span class="text-white/85">Device Owner / enterprise</span> setup.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="roadmap" class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
+      <div class="flex items-end justify-between gap-4 flex-wrap">
+        <div class="space-y-2">
+          <div class="text-sm text-white/70">Android build roadmap</div>
+          <h2 class="text-2xl sm:text-3xl font-semibold">Production-ready Architecture (Step-by-step)</h2>
+          <p class="text-white/68 text-sm sm:text-base max-w-3xl">
+            Aap isko 2 tareeke se bana sakte ho: <span class="text-white/85">(A) Voice Assistant App</span> ya <span class="text-white/85">(B) Device Owner / custom ROM</span>.
+            Most practical: (A).
+          </p>
+        </div>
+        <div class="flex gap-2">
+          <button id="btnDownloadSpec" class="btn px-3 py-2 rounded-xl text-sm text-white/90">Copy Technical Spec</button>
+        </div>
+      </div>
+
+      <div class="mt-6 grid lg:grid-cols-3 gap-5">
+        <div class="glass glow rounded-3xl p-6">
+          <div class="text-sm text-white/70">Phase 1</div>
+          <div class="text-lg font-semibold mt-1">Core Assistant (MVP)</div>
+          <ol class="mt-4 space-y-3 text-sm text-white/72 leading-relaxed list-decimal list-inside">
+            <li><span class="text-white/85">Speech-to-text:</span> Android <span class="kbd">SpeechRecognizer</span> + fallback.</li>
+            <li><span class="text-white/85">Command parser:</span> rule-based intents (regex + synonyms).</li>
+            <li><span class="text-white/85">App launch:</span> package manager + intents (open any app).</li>
+            <li><span class="text-white/85">Search:</span> ACTION_WEB_SEARCH / browser intent.</li>
+            <li><span class="text-white/85">Media:</span> MediaSession / ACTION_MEDIA_BUTTON for play/pause/next.</li>
+          </ol>
+          <div class="mt-4 p-3 rounded-2xl border border-white/10 bg-white/5 text-xs text-white/60">
+            MVP me “wake word” optional — button/quick tile se start listening karwao.
+          </div>
+        </div>
+
+        <div class="glass glow rounded-3xl p-6">
+          <div class="text-sm text-white/70">Phase 2</div>
+          <div class="text-lg font-semibold mt-1">System-level Controls</div>
+          <ol class="mt-4 space-y-3 text-sm text-white/72 leading-relaxed list-decimal list-inside">
+            <li><span class="text-white/85">Foreground Service:</span> continuous mode (notification required).</li>
+            <li><span class="text-white/85">Accessibility Service:</span> UI automation (back/home, click buttons, scroll, close app).</li>
+            <li><span class="text-white/85">Calls:</span> <span class="kbd">TelecomManager</span> / <span class="kbd">ACTION_CALL</span> (CALL_PHONE).</li>
+            <li><span class="text-white/85">SMS:</span> <span class="kbd">SmsManager</span> (SEND_SMS), with confirmation.</li>
+            <li><span class="text-white/85">Quick Settings Tile:</span> one-tap enable listening.</li>
+          </ol>
+          <div class="mt-4 p-3 rounded-2xl border border-white/10 bg-white/5 text-xs text-white/60">
+            Accessibility powerful hai — but user trust + Play Store policies follow karni hongi.
+          </div>
+        </div>
+
+        <div class="glass glow rounded-3xl p-6">
+          <div class="text-sm text-white/70">Phase 3</div>
+          <div class="text-lg font-semibold mt-1">“Sirf meri voice” Security</div>
+          <ol class="mt-4 space-y-3 text-sm text-white/72 leading-relaxed list-decimal list-inside">
+            <li><span class="text-white/85">Speaker verification:</span> voiceprint enrollment + verification threshold.</li>
+            <li><span class="text-white/85">Two-step for sensitive actions:</span> “Confirm” + device unlock/PIN.</li>
+            <li><span class="text-white/85">Noise handling:</span> VAD + confidence scoring.</li>
+            <li><span class="text-white/85">Audit log:</span> last commands + revoke permissions quickly.</li>
+            <li><span class="text-white/85">Offline mode:</span> Vosk/Whisper (on-device) for privacy.</li>
+          </ol>
+          <div class="mt-4 p-3 rounded-2xl border border-white/10 bg-white/5 text-xs text-white/60">
+            “Only my voice” = biometrics. Pure STT se ye guarantee nahi hoti.
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-6 glass glow rounded-3xl p-6 sm:p-8">
+        <div class="grid lg:grid-cols-2 gap-6 items-start">
+          <div>
+            <div class="text-sm text-white/70">Permissions & components</div>
+            <div class="text-xl font-semibold mt-1">Android Checklist</div>
+            <div class="mt-4 grid gap-3">
+              <div class="p-4 rounded-2xl border border-white/10 bg-white/5">
+                <div class="font-medium">Must-have</div>
+                <div class="mt-2 text-sm text-white/70">
+                  <div class="mono text-xs text-white/65 leading-relaxed">
+                    RECORD_AUDIO<br/>
+                    FOREGROUND_SERVICE<br/>
+                    POST_NOTIFICATIONS (Android 13+)<br/>
+                    QUERY_ALL_PACKAGES (careful; otherwise maintain app list)
+                  </div>
+                </div>
+              </div>
+              <div class="p-4 rounded-2xl border border-white/10 bg-white/5">
+                <div class="font-medium">Calls/SMS (sensitive)</div>
+                <div class="mt-2 mono text-xs text-white/65 leading-relaxed">
+                  CALL_PHONE<br/>
+                  READ_CONTACTS<br/>
+                  SEND_SMS<br/>
+                  READ_PHONE_STATE (optional)
+                </div>
+              </div>
+              <div class="p-4 rounded-2xl border border-white/10 bg-white/5">
+                <div class="font-medium">System control options</div>
+                <div class="mt-2 text-sm text-white/70">
+                  AccessibilityService (UI automation), MediaSession, NotificationListener, Quick Settings Tile.
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="text-sm text-white/70">NLU structure</div>
+            <div class="text-xl font-semibold mt-1">Intent Schema (simple but scalable)</div>
+            <div class="mt-4 p-4 rounded-2xl border border-white/10 bg-white/5">
+              <div class="mono text-xs text-white/70 leading-relaxed whitespace-pre-wrap" id="schemaBlock">
+{
+  "wakeWord": "hey nova",
+  "intents": [
+    {"name":"OPEN_APP", "slots":["appName"]},
+    {"name":"CALL_CONTACT", "slots":["contactName"]},
+    {"name":"SEND_MESSAGE", "slots":["contactName","message"]},
+    {"name":"PLAY_MEDIA", "slots":["query"]},
+    {"name":"WEB_SEARCH", "slots":["query"]},
+    {"name":"TOGGLE_WIFI", "slots":["state"]},
+    {"name":"VOLUME", "slots":["direction","amount"]}
+  ],
+  "safety": {
+    "requiresConfirm": ["CALL_CONTACT","SEND_MESSAGE"],
+    "requiresOwnerVoice": ["CALL_CONTACT","SEND_MESSAGE"]
+  }
+}
+              </div>
+              <div class="mt-3 flex gap-2 flex-wrap">
+                <button id="btnCopySchema" class="btn px-3 py-2 rounded-xl text-sm text-white/90">Copy schema</button>
+                <button id="btnCopyParser" class="btn px-3 py-2 rounded-xl text-sm text-white/90">Copy parser rules</button>
+              </div>
+            </div>
+
+            <div class="mt-4 p-4 rounded-2xl border border-white/10 bg-white/5">
+              <div class="font-medium">Recommended Tech Stack</div>
+              <ul class="mt-2 text-sm text-white/70 space-y-2">
+                <li><span class="text-white/85">Android:</span> Kotlin + Jetpack (Service, WorkManager, Media3)</li>
+                <li><span class="text-white/85">STT:</span> Vosk (offline) / Whisper (offline, heavier) / SpeechRecognizer</li>
+                <li><span class="text-white/85">Speaker verification:</span> lightweight embedding model + cosine similarity (on-device)</li>
+                <li><span class="text-white/85">NLU:</span> rules first → later small intent classifier</li>
+              </ul>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="security" class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
+      <div class="glass glow rounded-3xl p-6 sm:p-8">
+        <div class="grid lg:grid-cols-2 gap-6 items-start">
+          <div class="space-y-3">
+            <div class="text-sm text-white/70">Security & trust</div>
+            <h2 class="text-2xl sm:text-3xl font-semibold">“Sirf meri voice” ka practical solution</h2>
+            <p class="text-white/68 text-sm sm:text-base leading-relaxed">
+              Speech recognition (STT) sirf words nikalta hai. “Meri voice hi ho” verify karne ke liye <span class="text-white/85">speaker verification</span> chahiye.
+              Production me safe approach: <span class="text-white/85">voice match + confirmation + device unlock</span>.
+            </p>
+
+            <div class="p-4 rounded-2xl border border-white/10 bg-white/5">
+              <div class="font-medium">Best safety gates</div>
+              <ul class="mt-2 text-sm text-white/70 space-y-2">
+                <li><span class="text-white/85">Low-risk:</span> open app, search, media → direct execute</li>
+                <li><span class="text-white/85">High-risk:</span> call, SMS, payments → voice match + “Confirm” + screen unlock/PIN</li>
+                <li><span class="text-white/85">Replay protection:</span> liveness checks + random prompt (“say 7-3-9”)</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="space-y-3">
+            <div class="text-sm text-white/70">Policy & limitations</div>
+            <h3 class="text-xl font-semibold">Android restrictions you must plan for</h3>
+            <div class="p-4 rounded-2xl border border-white/10 bg-white/5 text-sm text-white/70 leading-relaxed">
+              <ul class="space-y-2 list-disc list-inside">
+                <li>Background mic requires Foreground Service + user-visible notification.</li>
+                <li>Some system toggles are restricted (Wi‑Fi on/off etc.) for regular apps.</li>
+                <li>Accessibility apps have strict disclosure requirements.</li>
+                <li>Call/SMS permissions require strong justification and user consent.</li>
+              </ul>
+            </div>
+
+            <div class="p-4 rounded-2xl border border-white/10 bg-white/5">
+              <div class="font-medium">If you want “full OS-level control”</div>
+              <div class="mt-2 text-sm text-white/70 leading-relaxed">
+                Option: <span class="text-white/85">Custom ROM / System app / Device Owner</span>. Ye complex hai (bootloader, signing, privileged permissions),
+                but enterprise setups me possible hota hai.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-6 p-4 rounded-2xl border border-white/10 bg-white/5">
+          <div class="flex items-start justify-between gap-4 flex-wrap">
+            <div>
+              <div class="font-medium">Aapke liye next step</div>
+              <div class="text-sm text-white/70 mt-1">
+                Aap mujhe ye 5 details bata do, main aapke use-case ke hisaab se exact command list + permissions + architecture finalize kar dunga:
+              </div>
+              <ol class="mt-3 text-sm text-white/70 list-decimal list-inside space-y-1">
+                <li>Android version + phone model?</li>
+                <li>Offline chahiye ya internet allowed?</li>
+                <li>Languages: Hindi only ya Hinglish/English bhi?</li>
+                <li>Actions: calls/SMS/WhatsApp/YouTube/Spotify/Settings me se kya-kya must?</li>
+                <li>Play Store publish karna hai ya personal use?</li>
+              </ol>
+            </div>
+            <div class="flex gap-2">
+              <button id="btnCopyQuestions" class="btn px-3 py-2 rounded-xl text-sm text-white/90">Copy questions</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-10">
+      <div class="mt-10 glass rounded-3xl p-6 sm:p-8 border border-white/10">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div>
+            <div class="text-sm text-white/70">Ready to build?</div>
+            <div class="text-lg font-semibold mt-1">Voice Assistant App (Android) — Safe, practical, scalable</div>
+            <div class="text-sm text-white/60 mt-1">Is page ka demo browser me hai; Android implementation ke liye above roadmap follow karein.</div>
+          </div>
+          <div class="flex gap-2">
+            <button id="btnScrollTop" class="btn px-4 py-3 rounded-2xl text-sm font-medium text-white/90">Back to top</button>
+            <button id="btnCopyAll" class="btn btnPrimary px-4 py-3 rounded-2xl text-sm font-medium text-white">Copy full spec</button>
+          </div>
+        </div>
+      </div>
+    </footer>
+  </main>
+
+  <div class="toast" aria-live="polite" aria-atomic="true">
+    <div id="toast" class="hidden glass rounded-2xl p-4 border border-white/10">
+      <div class="flex items-start gap-3">
+        <div class="w-9 h-9 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M20 6 9 17l-5-5" stroke="rgba(255,255,255,.9)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div class="flex-1">
+          <div id="toastTitle" class="text-sm font-semibold">Copied</div>
+          <div id="toastDesc" class="text-xs text-white/65 mt-0.5">Text copied to clipboard.</div>
+        </div>
+        <button id="toastClose" class="btn px-2.5 py-1.5 rounded-xl text-xs text-white/85">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const $ = (q, el=document) => el.querySelector(q);
+      const $$ = (q, el=document) => Array.from(el.querySelectorAll(q));
+
+      const toastEl = $("#toast");
+      const toastTitle = $("#toastTitle");
+      const toastDesc = $("#toastDesc");
+      const toastClose = $("#toastClose");
+
+      let toastTimer = null;
+      function showToast(title, desc){
+        toastTitle.textContent = title || "Done";
+        toastDesc.textContent = desc || "";
+        toastEl.classList.remove("hidden");
+        toastEl.classList.add("fadeIn");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toastEl.classList.add("hidden");
+        }, 3200);
+      }
+      toastClose.addEventListener("click", () => toastEl.classList.add("hidden"));
+
+      async function copyText(text, title="Copied", desc="Clipboard me copy ho gaya."){
+        try{
+          await navigator.clipboard.writeText(text);
+          showToast(title, desc);
+        }catch(e){
+          showToast("Copy failed", "Browser clipboard permission allow karein.");
+        }
+      }
+
+      // --- Demo: Speech recognition (Web Speech API) ---
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const supportBadge = $("#supportBadge");
+      const transcriptEl = $("#transcript");
+      const intentEl = $("#intent");
+      const actionEl = $("#action");
+      const gateEl = $("#gate");
+      const listenDot = $("#listenDot");
+      const listenState = $("#listenState");
+
+      let recognition = null;
+      let isListening = false;
+      let currentLang = "hi-IN";
+
+      let wakeWord = "hey nova";
+      const wakeWordLabel = $("#wakeWordLabel");
+      const wakeWordInput = $("#wakeWordInput");
+      const toggleWake = $("#toggleWake");
+      const btnSetWake = $("#btnSetWake");
+
+      function normalize(text){
+        return (text || "")
+          .toLowerCase()
+          .replace(/[“”]/g,'"')
+          .replace(/[’‘]/g,"'")
+          .replace(/\s+/g," ")
+          .trim();
+      }
+
+      const APP_ALIASES = [
+        {name:"whatsapp", aliases:["whatsapp","what's app","whatapp","wa"]},
+        {name:"instagram", aliases:["instagram","insta"]},
+        {name:"youtube", aliases:["youtube","you tube","yt"]},
+        {name:"spotify", aliases:["spotify","spoty","spoti"]},
+        {name:"settings", aliases:["settings","setting","सेटिंग","सेटिंग्स","setting kholo","settings kholo"]},
+        {name:"camera", aliases:["camera","कैमरा"]},
+        {name:"phone", aliases:["phone","dialer","कॉल","फोन"]},
+        {name:"maps", aliases:["maps","google maps","map","नक्शा","मैप"]},
+        {name:"chrome", aliases:["chrome","browser","क्रोम","ब्राउज़र"]},
+      ];
+
+      function findAppName(text){
+        for(const app of APP_ALIASES){
+          for(const a of app.aliases){
+            const na = normalize(a);
+            if(text.includes(na)) return app.name;
+          }
+        }
+        // Try "open <x>"
+        const m = text.match(/\b(open|kholo|खोलो)\b\s+(.+)$/i);
+        if(m && m[2]) return normalize(m[2]).split(" ").slice(0,4).join(" ");
+        return null;
+      }
+
+      function parseIntent(raw){
+        const t0 = normalize(raw);
+        const wakeEnabled = toggleWake.checked;
+
+        let t = t0;
+        let wakeOk = true;
+
+        if(wakeEnabled){
+          const ww = normalize(wakeWord);
+          if(t.startsWith(ww)){
+            t = normalize(t.slice(ww.length));
+            wakeOk = true;
+          } else {
+            wakeOk = false;
+          }
+        }
+
+        if(!wakeOk){
+          return {
+            ok: false,
+            wakeRequired: true,
+            intent: "WAKE_WORD_REQUIRED",
+            slots: { wakeWord },
+            risk: "none",
+            gate: `Wake word required: "${wakeWord}"`
+          };
+        }
+
+        // Intents
+        // CALL
+        let m = t.match(/\b(call|dial|फोन करो|फोन karo|कॉल करो|call lagao|call lagाओ|कॉल लगाओ)\b\s+(.+)$/i);
+        if(m && m[2]){
+          const contactName = normalize(m[2]);
+          return {
+            ok: true,
+            intent: "CALL_CONTACT",
+            slots: { contactName },
+            risk: "high",
+            gate: "High-risk: confirm + owner voice recommended"
+          };
+        }
+
+        // MESSAGE
+        m = t.match(/\b(message|sms|send message|send sms|मैसेज|संदेश|msg)\b\s+(.+?)\s+(.+)$/i);
+        if(m && m[2] && m[3]){
+          return {
+            ok: true,
+            intent: "SEND_MESSAGE",
+            slots: { contactName: normalize(m[2]), message: m[3].trim() },
+            risk: "high",
+            gate: "High-risk: confirm + owner voice recommended"
+          };
+        }
+
+        // OPEN APP
+        if(/\b(open|launch|start|kholo|खोलो)\b/i.test(t)){
+          const appName = findAppName(t);
+          if(appName){
+            return { ok:true, intent:"OPEN_APP", slots:{appName}, risk:"low", gate:"Low-risk: can execute directly" };
+          }
+        }
+
+        // PLAY
+        m = t.match(/\b(play|चलाओ|बजाओ|song play|gaana|गाना)\b\s*(.+)?$/i);
+        if(m){
+          const query = normalize((m[2] || "")).trim();
+          return { ok:true, intent:"PLAY_MEDIA", slots:{query: query || "(resume)"}, risk:"low", gate:"Low-risk: can execute directly" };
+        }
+
+        // PAUSE/NEXT/PREV
+        if(/\b(pause|resume|stop|next|previous|prev|अगला|पिछला|रोक)\b/i.test(t)){
+          const token = (t.match(/\b(pause|resume|stop|next|previous|prev|अगला|पिछला|रोक)\b/i) || [])[0] || "";
+          return { ok:true, intent:"MEDIA_CONTROL", slots:{command: normalize(token)}, risk:"low", gate:"Low-risk: can execute directly" };
+        }
+
+        // SEARCH
+        m = t.match(/\b(search|google|find|खोजो|खोज|ढूंढो|ढूंढ)\b\s+(.+)$/i);
+        if(m && m[2]){
+          return { ok:true, intent:"WEB_SEARCH", slots:{query: m[2].trim()}, risk:"low", gate:"Low-risk: can execute directly" };
+        }
+
+        // WIFI/BT (simulate)
+        m = t.match(/\b(turn on|turn off|on|off|enable|disable)\b\s+(wifi|wi-fi|bluetooth|torch|flashlight)\b/i);
+        if(m){
+          const state = /off|disable/.test(normalize(m[1])) ? "off" : "on";
+          const target = normalize(m[2]).replace("wi-fi","wifi");
+          const intentName = target === "bluetooth" ? "TOGGLE_BLUETOOTH" : (target === "torch" || target === "flashlight" ? "TOGGLE_TORCH" : "TOGGLE_WIFI");
+          return { ok:true, intent:intentName, slots:{state}, risk:"medium", gate:"Medium: OS restrictions may apply" };
+        }
+
+        // VOLUME
+        m = t.match(/\b(volume)\b\s*(up|down|increase|decrease)?\s*(\d+)?/i);
+        if(m){
+          return { ok:true, intent:"VOLUME", slots:{direction: normalize(m[2] || "up"), amount: m[3] ? Number(m[3]) : 1}, risk:"low", gate:"Low-risk: can execute directly" };
+        }
+
+        // FALLBACK
+        if(t.length){
+          return { ok:true, intent:"UNKNOWN", slots:{text: t0}, risk:"none", gate:"No action: unknown command" };
+        }
+        return { ok:false, intent:"EMPTY", slots:{}, risk:"none", gate:"Say a command." };
+      }
+
+      function simulateAction(p){
+        const i = p.intent;
+        const s = p.slots || {};
+        if(!p.ok) return `No action. ${p.gate || ""}`;
+
+        switch(i){
+          case "OPEN_APP":
+            return `Action: Open app → "${s.appName}" (Android: PackageManager + startActivity Intent)`;
+          case "CALL_CONTACT":
+            return `Action: Call → "${s.contactName}" (Android: resolve contact + TelecomManager / ACTION_CALL)`;
+          case "SEND_MESSAGE":
+            return `Action: Message → "${s.contactName}" : "${s.message}" (Android: SmsManager / WhatsApp deep link)`;
+          case "PLAY_MEDIA":
+            return `Action: Play media → "${s.query}" (Android: open player + MediaSession play or search in app)`;
+          case "MEDIA_CONTROL":
+            return `Action: Media control → "${s.command}" (Android: MediaSession / Media3)`;
+          case "WEB_SEARCH":
+            return `Action: Web search → "${s.query}" (Android: ACTION_WEB_SEARCH / browser intent)`;
+          case "TOGGLE_WIFI":
+            return `Action: Wi‑Fi ${s.state.toUpperCase()} (Note: restricted on modern Android for normal apps; may need user navigation/DO)`;
+          case "TOGGLE_BLUETOOTH":
+            return `Action: Bluetooth ${s.state.toUpperCase()} (Android: limited; often requires user interaction / settings intent)`;
+          case "TOGGLE_TORCH":
+            return `Action: Torch ${s.state.toUpperCase()} (Android: CameraManager.setTorchMode; permission + hardware)`;
+          case "VOLUME":
+            return `Action: Volume ${String(s.direction).toUpperCase()} x${s.amount} (Android: AudioManager adjustStreamVolume)`;
+          case "UNKNOWN":
+            return `No action: command samajh nahi aaya. Try: "open whatsapp", "call Rahul", "search ...".`;
+          default:
+            return `No action: unsupported intent.`;
+        }
+      }
+
+      function renderResult(raw){
+        transcriptEl.textContent = raw && raw.trim() ? raw.trim() : "—";
+        const parsed = parseIntent(raw || "");
+        intentEl.textContent = `${parsed.intent}${parsed.ok ? "" : " (blocked)"}`;
+        gateEl.textContent = parsed.gate || "—";
+        actionEl.textContent = simulateAction(parsed);
+      }
+
+      function setListeningUI(on){
+        isListening = on;
+        listenDot.classList.toggle("off", !on);
+        listenState.textContent = on ? "On" : "Off";
+        $("#btnStart").disabled = on;
+        $("#btnStop").disabled = !on;
+        $("#btnStart").classList.toggle("opacity-60", on);
+        $("#btnStart").classList.toggle("cursor-not-allowed", on);
+        $("#btnStop").classList.toggle("opacity-60", !on);
+        $("#btnStop").classList.toggle("cursor-not-allowed", !on);
+      }
+
+      function initRecognition(){
+        if(!SpeechRecognition){
+          supportBadge.textContent = "Not supported";
+          supportBadge.classList.add("bg-red-500/10");
+          supportBadge.classList.add("border-red-400/20");
+          supportBadge.classList.remove("chip");
+          renderResult("Web Speech API supported nahi hai. Chrome/Edge try karein.");
+          return null;
+        }
+        supportBadge.textContent = "Supported";
+        recognition = new SpeechRecognition();
+        recognition.lang = currentLang;
+        recognition.continuous = true;
+        recognition.interimResults = true;
+
+        let finalText = "";
+
+        recognition.onstart = () => {
+          setListeningUI(true);
+          showToast("Listening", "Ab bol sakte hain.");
+        };
+
+        recognition.onend = () => {
+          setListeningUI(false);
+        };
+
+        recognition.onerror = (e) => {
+          setListeningUI(false);
+          const msg = e?.error ? String(e.error) : "unknown";
+          showToast("Mic / Speech error", msg);
+        };
+
+        recognition.onresult = (event) => {
+          let interim = "";
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const res = event.results[i];
+            const txt = res[0].transcript;
+            if(res.isFinal){
+              finalText += (finalText ? " " : "") + txt;
+            }else{
+              interim += txt;
+            }
+          }
+          const combined = (finalText + (interim ? " " + interim : "")).trim();
+          renderResult(combined);
+
+          // If command looks complete and final contains something, auto clear final buffer occasionally to reduce drift.
+          if(finalText.length > 220) finalText = finalText.slice(-140);
+        };
+
+        return recognition;
+      }
+
+      function startListening(){
+        if(!recognition) recognition = initRecognition();
+        if(!recognition) return;
+        try{
+          recognition.lang = currentLang;
+          recognition.start();
+        }catch(e){
+          // start can throw if already started
+        }
+      }
+
+      function stopListening(){
+        if(recognition){
+          try{ recognition.stop(); }catch(e){}
+        }
+      }
+
+      // Buttons
+      $("#btnStart").addEventListener("click", startListening);
+      $("#btnStop").addEventListener("click", stopListening);
+      $("#btnClear").addEventListener("click", () => renderResult(""));
+
+      $("#btnRun").addEventListener("click", () => {
+        const v = $("#manualInput").value;
+        renderResult(v);
+      });
+
+      $("#manualInput").addEventListener("keydown", (e) => {
+        if(e.key === "Enter"){
+          e.preventDefault();
+          renderResult($("#manualInput").value);
+        }
+      });
+
+      $$(".quick").forEach(b => b.addEventListener("click", () => {
+        const q = b.getAttribute("data-q") || "";
+        $("#manualInput").value = q;
+        renderResult(q);
+      }));
+
+      $$(".langBtn").forEach(btn => btn.addEventListener("click", () => {
+        currentLang = btn.getAttribute("data-lang") || "hi-IN";
+        $$(".langBtn").forEach(x => x.classList.remove("ring-2","ring-white/30"));
+        btn.classList.add("ring-2","ring-white/30");
+        if(recognition && isListening){
+          stopListening();
+          setTimeout(startListening, 250);
+        }
+        showToast("Language set", currentLang);
+      }));
+      // default highlight
+      ($$('.langBtn').find(b => b.getAttribute('data-lang') === currentLang) || $$('.langBtn')[0])?.classList.add("ring-2","ring-white/30");
+
+      // Wake word
+      function setWakeWord(v){
+        const nv = normalize(v);
+        if(!nv || nv.length < 3){
+          showToast("Invalid wake word", "At least 3 characters.");
+          return;
+        }
+        wakeWord = nv;
+        wakeWordLabel.textContent = wakeWord;
+        showToast("Wake word set", `"${wakeWord}"`);
+      }
+      btnSetWake.addEventListener("click", () => setWakeWord(wakeWordInput.value));
+      wakeWordInput.addEventListener("keydown", (e) => {
+        if(e.key === "Enter"){ e.preventDefault(); setWakeWord(wakeWordInput.value); }
+      });
+
+      // Copy buttons
+      const technicalSpec = () => {
+        return [
+          "ANDROID VOICE COMMAND CONTROL — TECH SPEC (Practical)",
+          "",
+          "Goal: Voice assistant + system control layer (not full OS replace).",
+          "",
+          "MODULES",
+          "1) Wake word / Trigger",
+          "- MVP: button/quick settings tile",
+          "- Advanced: hotword engine + continuous listening (Foreground Service)",
+          "",
+          "2) Speech-to-Text (STT)",
+          "- Option A: Android SpeechRecognizer (quick, online often)",
+          "- Option B (offline): Vosk (lightweight)",
+          "- Option C (offline, heavy): Whisper",
+          "",
+          "3) NLU / Intent Parsing",
+          "- Start rule-based (regex + synonyms) in Hindi/Hinglish/English",
+          "- Intent schema: OPEN_APP, CALL_CONTACT, SEND_MESSAGE, PLAY_MEDIA, WEB_SEARCH, MEDIA_CONTROL, TOGGLES, VOLUME",
+          "",
+          "4) Action Executors (Android APIs)",
+          "- Open app: PackageManager + startActivity(Intent)",
+          "- Calls: resolve contact -> TelecomManager / ACTION_CALL (CALL_PHONE)",
+          "- SMS: SmsManager (SEND_SMS) + confirmation UI",
+          "- WhatsApp: deep links (wa.me) or intent to WhatsApp conversation",
+          "- Media: MediaSession / Media3 controls",
+          "- UI automation: AccessibilityService (back/home/click/scroll/close)",
+          "- Quick tile: TileService for start/stop listening",
+          "",
+          "SECURITY (Only my voice)",
+          "- Implement speaker verification (voiceprint enrollment + verification)",
+          "- High-risk actions: require voice match + confirm + device unlock/PIN",
+          "- Replay protection: random prompt (liveness) for sensitive actions",
+          "",
+          "PERMISSIONS (as needed)",
+          "RECORD_AUDIO, FOREGROUND_SERVICE, POST_NOTIFICATIONS, READ_CONTACTS, CALL_PHONE, SEND_SMS",
+          "AccessibilityService (user must enable in settings)",
+          "",
+          "LIMITATIONS",
+          "- Some toggles (Wi‑Fi etc.) restricted for normal apps on modern Android; use settings navigation / Device Owner / system app where applicable",
+          "",
+          "NEXT QUESTIONS (to finalize)",
+          "1) Android version + device?",
+          "2) Offline required?",
+          "3) Languages?",
+          "4) Must actions list?",
+          "5) Play Store or personal use?",
+          ""
+        ].join("\n");
+      };
+
+      $("#btnCopyPlan").addEventListener("click", () => copyText(technicalSpec(), "Plan copied", "Android voice control ka blueprint copy ho gaya."));
+      $("#btnDownloadSpec").addEventListener("click", () => copyText(technicalSpec(), "Spec copied", "Technical spec clipboard me hai."));
+      $("#btnCopyAll").addEventListener("click", () => copyText(technicalSpec(), "Full spec copied", "Complete spec clipboard me hai."));
+
+      $("#btnCopySchema").addEventListener("click", () => copyText($("#schemaBlock").textContent.trim(), "Schema copied", "Intent schema clipboard me."));
+      $("#btnCopyParser").addEventListener("click", () => {
+        const rules = [
+          "PARSER RULES (starter)",
+          "",
+          "Wake word: 'hey nova' (configurable)",
+          "",
+          "OPEN_APP: (open|launch|start|kholo|खोलो) + appName",
+          "CALL_CONTACT: (call|dial|कॉल करो|call lagao) + contactName",
+          "SEND_MESSAGE: (message|sms|मैसेज) + contactName + message",
+          "PLAY_MEDIA: (play|song|gaana|बजाओ|चलाओ) + query?",
+          "WEB_SEARCH: (search|google|खोजो|ढूंढो) + query",
+          "MEDIA_CONTROL: pause/resume/next/previous",
+          "TOGGLES: turn on/off + wifi/bluetooth/torch",
+          "VOLUME: volume up/down + amount?",
+          "",
+          "NOTES",
+          "- Maintain synonym lists (Hinglish variants)",
+          "- Use confidence scoring; if low confidence -> ask user to repeat",
+          "- For Hindi names, store contact phonetic forms too",
+          ""
+        ].join("\n");
+        copyText(rules, "Parser rules copied", "Starter rules clipboard me.");
+      });
+
+      $("#btnCopyQuestions").addEventListener("click", () => {
+        const q = [
+          "Please answer:",
+          "1) Android version + phone model?",
+          "2) Offline chahiye ya internet allowed?",
+          "3) Languages: Hindi only ya Hinglish/English bhi?",
+          "4) Actions: calls/SMS/WhatsApp/YouTube/Spotify/Settings me se kya-kya must?",
+          "5) Play Store publish karna hai ya personal use?"
+        ].join("\n");
+        copyText(q, "Questions copied", "Isko reply me paste karke answer kar do.");
+      });
+
+      $("#btnScrollTop").addEventListener("click", () => window.scrollTo({top:0, behavior:"smooth"}));
+
+      // Initial render
+      wakeWordLabel.textContent = wakeWord;
+      renderResult("");
+      initRecognition();
+
+      // Accessibility: stop listening on tab hide
+      document.addEventListener("visibilitychange", () => {
+        if(document.hidden && isListening) stopListening();
+      });
+    })();
+  </script>
+</body>
+</html>
